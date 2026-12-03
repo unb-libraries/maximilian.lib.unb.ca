@@ -86,7 +86,11 @@ func getPodNameFromUri(client corev1client.CoreV1Interface, podUri string, podNa
 	return "", fmt.Sprintf("Error! No pods exist matching [uri=%s, namespace=%s]", podUri, podNamespace)
 }
 
-func executeRemotePodCommand(client corev1client.CoreV1Interface, config *rest.Config, podName string, podNamespace string, command string) (string, string, error) {
+// executeRemotePodCommand runs command in the pod's default container. command
+// is an argv list run directly, not through a shell, so arguments that came from
+// Slack can't inject shell syntax. Returns stdout and stderr; err is set if the
+// exec failed or the command exited non-zero.
+func executeRemotePodCommand(client corev1client.CoreV1Interface, config *rest.Config, podName string, podNamespace string, command []string) (string, string, error) {
 	buf := &bytes.Buffer{}
 	errBuf := &bytes.Buffer{}
 	request := client.RESTClient().
@@ -96,20 +100,45 @@ func executeRemotePodCommand(client corev1client.CoreV1Interface, config *rest.C
 		Name(podName).
 		SubResource("exec").
 		VersionedParams(&v1.PodExecOptions{
-			Command: []string{"/bin/sh", "-c", command},
+			Command: command,
 			Stdin:   false,
 			Stdout:  true,
 			Stderr:  true,
-			TTY:     true,
+			TTY:     false,
 		}, scheme.ParameterCodec)
 	exec, err := remotecommand.NewSPDYExecutor(config, "POST", request.URL())
-	err = exec.Stream(remotecommand.StreamOptions{
+	if err != nil {
+		return "", "", fmt.Errorf("%w creating executor for %v/%v", err, podNamespace, podName)
+	}
+	err = exec.StreamWithContext(context.TODO(), remotecommand.StreamOptions{
 		Stdout: buf,
 		Stderr: errBuf,
 	})
 	if err != nil {
-		return "", "", fmt.Errorf("%w Failed executing command %s on %v/%v", err, command, podNamespace, podName)
+		return buf.String(), errBuf.String(), fmt.Errorf("%w running %s on %v/%v", err, command[0], podNamespace, podName)
 	}
 
 	return buf.String(), errBuf.String(), nil
+}
+
+// runInPod finds the pod for podUri in podNamespace and runs command there,
+// returning trimmed stdout, or a message fit to show in Slack.
+func runInPod(podUri string, podNamespace string, command []string) (string, string) {
+	config := getK8sConfig()
+	client := getK8sClient(config)
+	podName, errorMsg := getPodNameFromUri(client, podUri, podNamespace)
+	if errorMsg != "" {
+		return "", errorMsg
+	}
+	output, errOutput, err := executeRemotePodCommand(client, config, podName, podNamespace, command)
+	if err != nil {
+		fmt.Println(err)
+		fmt.Println(errOutput)
+		detail := strings.TrimSpace(errOutput)
+		if detail == "" {
+			detail = strings.TrimSpace(output)
+		}
+		return "", fmt.Sprintf("Error! %s failed on %s/%s:\n%s", command[0], podNamespace, podName, formatSlackCode(detail))
+	}
+	return strings.TrimSpace(output), ""
 }
