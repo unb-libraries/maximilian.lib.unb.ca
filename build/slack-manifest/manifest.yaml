@@ -14,6 +14,10 @@ features:
       description: Retrieves a Drupal site admin ULI link
       usage_hint: bnald.lib.unb.ca prod(optional, default=prod) uid(optional, default=1)
       should_escape: false
+    - command: /reserves-uli
+      description: Retrieves a one-time Reserves login link for a user
+      usage_hint: user dev|prod(optional, default=prod) /path(optional, default=/) unb|stu(optional, default=unb)
+      should_escape: false
 oauth_config:
   scopes:
     bot:

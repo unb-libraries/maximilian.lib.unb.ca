@@ -4,7 +4,7 @@ Maximilian is a ChatOps app allowing users to interact with Kubernetes resources
 
 ## Slack Commands
 * ```/drupal-uli``` : Provides a ULI link for Drupal instances
-* ```reserves-uli {user} [dev|prod] [ref] [unb|stu]``` : Provides a one-time login link for reserves.lib.unb.ca, shown only to the requester
+* ```/reserves-uli {user} [dev|prod] [ref] [unb|stu]``` : Provides a one-time login link for reserves.lib.unb.ca, shown only to the requester
 
 ## Deploy this Application Yourself!
 Local deployment, development and testing of maximilian is easy, as we leverage [dockworker](https://github.com/unb-libraries/dockworker), our unified framework of [Robo](https://robo.li/) commands that streamline local development of our applications on Linux or OSX.
